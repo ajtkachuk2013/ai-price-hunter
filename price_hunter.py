@@ -7,81 +7,72 @@ from difflib import SequenceMatcher
 
 DATAGURU_KEY = os.environ["DATAGURU_KEY"]
 
-WALMART_QUERY = "Nintendo Switch"
-MAX_PRODUCTS_TO_COMPARE = 5
-DEAL_THRESHOLD = 95
-
-print("AI Price Hunter is starting...")
-
-headers = {
+HEADERS = {
     "Authorization": f"Api-Key {DATAGURU_KEY}",
     "Content-Type": "application/json"
 }
+
+CATEGORIES = [
+    "electronics clearance",
+    "toys and games",
+    "home and kitchen",
+    "tools and hardware",
+    "pet supplies"
+]
+
+DEAL_THRESHOLD = 95
+MAX_PRODUCTS_PER_CATEGORY = 2
+MIN_COMPETITORS = 3
+
+print("AI PRICE HUNTER STARTING")
 
 
 def get_price(value):
     if value is None:
         return None
 
-    match = re.search(r"\d[\d,]*(?:\.\d{1,2})?", str(value))
+    match = re.search(
+        r"\d[\d,]*(?:\.\d{1,2})?",
+        str(value)
+    )
 
     if not match:
         return None
 
-    try:
-        return float(match.group().replace(",", ""))
-    except ValueError:
-        return None
+    return float(match.group().replace(",", ""))
 
 
-def normalize(text):
-    return re.sub(r"[^a-z0-9]", "", str(text).lower())
+def normalize(value):
+    return re.sub(r"[^a-z0-9]", "", str(value).lower())
 
 
-# Search Walmart
-print("Searching Walmart...")
-
-walmart_response = requests.post(
-    "https://api.dataguru.cc/api/v1/walmart/search",
-    headers=headers,
-    json={
-        "query": WALMART_QUERY,
-        "location": "US",
-        "page": 1
-    },
-    timeout=60
-)
-
-walmart_response.raise_for_status()
-walmart_data = walmart_response.json()
-
-products = []
-
-for group in walmart_data.get("search_results", []):
-    for item in group.get("item", []):
-        products.append(item)
-
-print(f"Walmart products found: {len(products)}")
-
-# Compare only a limited number to control API costs
-deals_found = 0
-
-for product in products[:MAX_PRODUCTS_TO_COMPARE]:
-
-    title = product.get("title", "")
-    walmart_price = get_price(
-        product.get("priceInfo", {}).get("itemPrice")
+def walmart_search(query):
+    response = requests.post(
+        "https://api.dataguru.cc/api/v1/walmart/search",
+        headers=HEADERS,
+        json={
+            "query": query,
+            "location": "US",
+            "page": "1"
+        },
+        timeout=60
     )
 
-    if not title or walmart_price is None or walmart_price <= 0:
-        continue
+    response.raise_for_status()
+    data = response.json()
 
-    print(f"\nChecking: {title}")
+    products = []
 
-    # Search Google Shopping
-    shopping_response = requests.post(
+    for group in data.get("search_results", []):
+        products.extend(group.get("item", []))
+
+    return products
+
+
+def shopping_search(title):
+    response = requests.post(
         "https://api.dataguru.cc/api/v1/google/shopping",
-        headers=headers,
+        headers=HEADERS,
         json={
             "query": title,
             "country": "us",
@@ -91,20 +82,22 @@ for product in products[:MAX_PRODUCTS_TO_COMPARE]:
         timeout=60
     )
 
-    shopping_response.raise_for_status()
-    shopping_data = shopping_response.json()
+    response.raise_for_status()
+    return response.json().get("data", [])
 
+
+def compare_prices(title, walmart_price):
+
+    results = shopping_search(title)
     competitor_prices = []
 
-    for result in shopping_data.get("data", []):
-
+    for result in results:
         feed = result.get("product_feed", {})
 
         retailer = str(
             feed.get("seller_store_name", "")
         ).lower()
 
-        # Exclude Amazon and Walmart
         if "amazon" in retailer or "walmart" in retailer:
             continue
 
@@ -116,44 +109,93 @@ for product in products[:MAX_PRODUCTS_TO_COMPARE]:
             normalize(other_title)
         ).ratio()
 
-        # Avoid comparing obviously different products
-        if similarity < 0.50:
+        # Strict matching to reduce false deals
+        if similarity < 0.85:
             continue
 
         price = get_price(feed.get("base_price"))
 
-        if price is not None and price > 0:
+        if price and price > 0:
             competitor_prices.append(price)
 
-    if not competitor_prices:
-        print("Not enough matching retailer prices. Skipping.")
-        continue
+    if len(competitor_prices) < MIN_COMPETITORS:
+        print("Not enough matching retailers. Skipping.")
+        return
 
-    average_price = statistics.mean(competitor_prices)
+    average = statistics.mean(competitor_prices)
 
     discount = (
-        (average_price - walmart_price) / average_price
+        (average - walmart_price) / average
     ) * 100
 
-    # Only flag deals 95% or more below average
     if discount >= DEAL_THRESHOLD:
 
-        deals_found += 1
-
-        print("\n*** EXTREME DEAL FOUND! ***")
-        print("Product:", title)
-        print("Walmart price: $", round(walmart_price, 2))
-        print("Average other retailers: $", round(average_price, 2))
-        print("Discount:", round(discount, 2), "%")
-        print("Walmart link:",
-              "https://www.walmart.com" +
-              product.get("canonicalUrl", ""))
+        print("\n" + "=" * 45)
+        print("🔥 95%+ EXTREME DEAL FOUND!")
+        print("PRODUCT:", title)
+        print("WALMART PRICE: $", walmart_price)
+        print("OTHER RETAILERS AVERAGE: $", round(average, 2))
+        print("DISCOUNT:", round(discount, 2), "%")
 
         if walmart_price <= 0.05:
-            print("*** PENNY DEAL ALERT! ***")
+            print("💰 PENNY DEAL ALERT!")
 
-    else:
-        print("Not a 95% deal. Ignored.")
+        print("=" * 45)
 
-print("\nAI Price Hunter finished.")
-print("Qualifying deals found:", deals_found)
+        return True
+
+    print("Not a qualifying deal.")
+    return False
+
+
+total_deals = 0
+
+for category in CATEGORIES:
+
+    print("\nSEARCHING CATEGORY:", category)
+
+    try:
+        products = walmart_search(category)
+
+        print("Products returned:", len(products))
+
+        checked = 0
+
+        for product in products:
+
+            if checked >= MAX_PRODUCTS_PER_CATEGORY:
+                break
+
+            title = product.get("title", "")
+
+            price = get_price(
+                product.get("priceInfo", {}).get("itemPrice")
+            )
+
+            if not title or price is None or price <= 0:
+                continue
+
+            checked += 1
+
+            print("\nChecking:", title)
+            print("Walmart price:", price)
+
+            try:
+                if compare_prices(title, price):
+                    total_deals += 1
+
+                    link = product.get("canonicalUrl", "")
+
+                    if link.startswith("/"):
+                        link = "https://www.walmart.com" + link
+
+                    print("PRODUCT LINK:", link)
+
+            except requests.RequestException as error:
+                print("Comparison request failed:", error)
+
+    except requests.RequestException as error:
+        print("Walmart search failed:", error)
+
+print("\nAI PRICE HUNTER FINISHED")
+print("QUALIFYING DEALS:", total_deals)
