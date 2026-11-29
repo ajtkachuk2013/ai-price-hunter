@@ -142,7 +142,7 @@ for category in CATEGORIES:
 
         if products:
             print("FIRST PRODUCT KEYS:", list(products[0].keys()))
-            print("FIRST PRODUCT PRICE INFO:", products[0].get("priceInfo"))
+            print("FIRST PRODUCT CURRENT PRICE:", products[0].get("current_price"))
 
         checked = 0
 
@@ -151,7 +151,7 @@ for category in CATEGORIES:
                 break
 
             title = product.get("title", "")
-price = get_price(product.get("current_price"))
+            price = get_price(product.get("current_price"))
 
             if not title or price is None or price <= 0:
                 continue
