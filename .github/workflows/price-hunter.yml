@@ -1,0 +1,27 @@
+name: AI Price Hunter
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 21 * * *"
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install requirements
+        run: pip install -r requirements.txt
+
+      - name: Run AI Price Hunter
+        run: python price_hunter.py
+        env:
+          DATAGURU_KEY: ${{ secrets.DATAGURU_KEY }}
+          COMPSNIPER_KEY: ${{ secrets.COMPSNIPER_KEY }}
