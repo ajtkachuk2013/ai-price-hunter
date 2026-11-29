@@ -12,10 +12,7 @@ HEADERS = {
     "Content-Type": "application/json"
 }
 
-# TEST SETTINGS: ONE CATEGORY, ONE PRODUCT
-CATEGORIES = [
-    "electronics clearance"
-]
+CATEGORIES = ["electronics clearance"]
 
 DEAL_THRESHOLD = 95
 MAX_PRODUCTS_PER_CATEGORY = 1
@@ -31,10 +28,7 @@ def get_price(value):
     if isinstance(value, dict):
         value = value.get("price")
 
-    match = re.search(
-        r"\d[\d,]*(?:\.\d{1,2})?",
-        str(value)
-    )
+    match = re.search(r"\d[\d,]*(?:\.\d{1,2})?", str(value))
 
     if not match:
         return None
@@ -43,11 +37,7 @@ def get_price(value):
 
 
 def normalize(value):
-    return re.sub(
-        r"[^a-z0-9]",
-        "",
-        str(value).lower()
-    )
+    return re.sub(r"[^a-z0-9]", "", str(value).lower())
 
 
 def walmart_search(query):
@@ -91,17 +81,13 @@ def shopping_search(title):
 
 
 def compare_prices(title, walmart_price):
-
     results = shopping_search(title)
     competitor_prices = []
 
     for result in results:
-
         feed = result.get("product_feed", {})
 
-        retailer = str(
-            feed.get("seller_store_name", "")
-        ).lower()
+        retailer = str(feed.get("seller_store_name", "")).lower()
 
         if "amazon" in retailer or "walmart" in retailer:
             continue
@@ -127,21 +113,17 @@ def compare_prices(title, walmart_price):
         return False
 
     average = statistics.mean(competitor_prices)
-
-    discount = (
-        (average - walmart_price) / average
-    ) * 100
+    discount = ((average - walmart_price) / average) * 100
 
     if discount >= DEAL_THRESHOLD:
-
-        print("\n🔥 95%+ EXTREME DEAL FOUND!")
+        print("\nEXTREME DEAL FOUND!")
         print("PRODUCT:", title)
         print("WALMART PRICE: $", walmart_price)
         print("OTHER RETAILERS AVERAGE: $", round(average, 2))
         print("DISCOUNT:", round(discount, 2), "%")
 
         if walmart_price <= 0.05:
-            print("💰 PENNY DEAL ALERT!")
+            print("PENNY DEAL ALERT!")
 
         return True
 
@@ -152,26 +134,28 @@ def compare_prices(title, walmart_price):
 total_deals = 0
 
 for category in CATEGORIES:
-
     print("\nSEARCHING CATEGORY:", category)
 
     try:
         products = walmart_search(category)
-
         print("Products returned:", len(products))
-if products:
-    print("FIRST PRODUCT KEYS:", list(products[0].keys()))
-    print("FIRST PRODUCT PRICE INFO:", products[0].get("priceInfo"))
+
+        if products:
+            print("FIRST PRODUCT KEYS:", list(products[0].keys()))
+            print("FIRST PRODUCT PRICE INFO:", products[0].get("priceInfo"))
+
         checked = 0
 
         for product in products:
-
             if checked >= MAX_PRODUCTS_PER_CATEGORY:
                 break
 
             title = product.get("title", "")
 
             price_info = product.get("priceInfo", {})
+            if not isinstance(price_info, dict):
+                price_info = {}
+
             price = get_price(price_info.get("itemPrice"))
 
             if not title or price is None or price <= 0:
@@ -184,7 +168,6 @@ if products:
 
             try:
                 if compare_prices(title, price):
-
                     total_deals += 1
 
                     link = product.get("canonicalUrl", "")
