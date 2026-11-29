@@ -159,7 +159,9 @@ for category in CATEGORIES:
         products = walmart_search(category)
 
         print("Products returned:", len(products))
-
+if products:
+    print("FIRST PRODUCT KEYS:", list(products[0].keys()))
+    print("FIRST PRODUCT PRICE INFO:", products[0].get("priceInfo"))
         checked = 0
 
         for product in products:
