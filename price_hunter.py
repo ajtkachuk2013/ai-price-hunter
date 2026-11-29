@@ -1,6 +1,7 @@
 
 import os
 import re
+import time
 import requests
 import statistics
 from difflib import SequenceMatcher
@@ -64,20 +65,35 @@ def walmart_search(query):
 
 
 def shopping_search(title):
-    response = requests.post(
-        "https://api.dataguru.cc/api/v1/google/shopping",
-        headers=HEADERS,
-        json={
-            "query": title,
-            "country": "us",
-            "language": "en",
-            "num_results": 20
-        },
-        timeout=60
-    )
+    for attempt in range(3):
+        try:
+            response = requests.post(
+                "https://api.dataguru.cc/api/v1/google/shopping",
+                headers=HEADERS,
+                json={
+                    "query": title,
+                    "country": "us",
+                    "language": "en",
+                    "num_results": 20
+                },
+                timeout=60
+            )
 
-    response.raise_for_status()
-    return response.json().get("data", [])
+            response.raise_for_status()
+            return response.json().get("data", [])
+
+        except requests.RequestException as error:
+            print(
+                "Google Shopping attempt",
+                attempt + 1,
+                "failed:",
+                error
+            )
+
+            if attempt == 2:
+                raise
+
+            time.sleep(5)
 
 
 def compare_prices(title, walmart_price):
@@ -115,12 +131,14 @@ def compare_prices(title, walmart_price):
     average = statistics.mean(competitor_prices)
     discount = ((average - walmart_price) / average) * 100
 
+    print("COMPETITOR PRICES:", competitor_prices)
+    print("COMPETITOR AVERAGE: $", round(average, 2))
+    print("DISCOUNT:", round(discount, 2), "%")
+
     if discount >= DEAL_THRESHOLD:
         print("\nEXTREME DEAL FOUND!")
         print("PRODUCT:", title)
         print("WALMART PRICE: $", walmart_price)
-        print("OTHER RETAILERS AVERAGE: $", round(average, 2))
-        print("DISCOUNT:", round(discount, 2), "%")
 
         if walmart_price <= 0.05:
             print("PENNY DEAL ALERT!")
@@ -141,8 +159,10 @@ for category in CATEGORIES:
         print("Products returned:", len(products))
 
         if products:
-            print("FIRST PRODUCT KEYS:", list(products[0].keys()))
-            print("FIRST PRODUCT CURRENT PRICE:", products[0].get("current_price"))
+            print(
+                "FIRST PRODUCT CURRENT PRICE:",
+                products[0].get("current_price")
+            )
 
         checked = 0
 
