@@ -12,16 +12,13 @@ HEADERS = {
     "Content-Type": "application/json"
 }
 
+# TEST SETTINGS: ONE CATEGORY, ONE PRODUCT
 CATEGORIES = [
-    "electronics clearance",
-    "toys and games",
-    "home and kitchen",
-    "tools and hardware",
-    "pet supplies"
+    "electronics clearance"
 ]
 
 DEAL_THRESHOLD = 95
-MAX_PRODUCTS_PER_CATEGORY = 2
+MAX_PRODUCTS_PER_CATEGORY = 1
 MIN_COMPETITORS = 3
 
 print("AI PRICE HUNTER STARTING")
@@ -30,6 +27,9 @@ print("AI PRICE HUNTER STARTING")
 def get_price(value):
     if value is None:
         return None
+
+    if isinstance(value, dict):
+        value = value.get("price")
 
     match = re.search(
         r"\d[\d,]*(?:\.\d{1,2})?",
@@ -43,7 +43,11 @@ def get_price(value):
 
 
 def normalize(value):
-    return re.sub(r"[^a-z0-9]", "", str(value).lower())
+    return re.sub(
+        r"[^a-z0-9]",
+        "",
+        str(value).lower()
+    )
 
 
 def walmart_search(query):
@@ -53,7 +57,7 @@ def walmart_search(query):
         json={
             "query": query,
             "location": "US",
-            "page": "1"
+            "page": 1
         },
         timeout=60
     )
@@ -92,6 +96,7 @@ def compare_prices(title, walmart_price):
     competitor_prices = []
 
     for result in results:
+
         feed = result.get("product_feed", {})
 
         retailer = str(
@@ -109,18 +114,17 @@ def compare_prices(title, walmart_price):
             normalize(other_title)
         ).ratio()
 
-        # Strict matching to reduce false deals
         if similarity < 0.85:
             continue
 
         price = get_price(feed.get("base_price"))
 
-        if price and price > 0:
+        if price is not None and price > 0:
             competitor_prices.append(price)
 
     if len(competitor_prices) < MIN_COMPETITORS:
         print("Not enough matching retailers. Skipping.")
-        return
+        return False
 
     average = statistics.mean(competitor_prices)
 
@@ -130,8 +134,7 @@ def compare_prices(title, walmart_price):
 
     if discount >= DEAL_THRESHOLD:
 
-        print("\n" + "=" * 45)
-        print("🔥 95%+ EXTREME DEAL FOUND!")
+        print("\n🔥 95%+ EXTREME DEAL FOUND!")
         print("PRODUCT:", title)
         print("WALMART PRICE: $", walmart_price)
         print("OTHER RETAILERS AVERAGE: $", round(average, 2))
@@ -139,8 +142,6 @@ def compare_prices(title, walmart_price):
 
         if walmart_price <= 0.05:
             print("💰 PENNY DEAL ALERT!")
-
-        print("=" * 45)
 
         return True
 
@@ -168,9 +169,8 @@ for category in CATEGORIES:
 
             title = product.get("title", "")
 
-            price = get_price(
-                product.get("priceInfo", {}).get("itemPrice")
-            )
+            price_info = product.get("priceInfo", {})
+            price = get_price(price_info.get("itemPrice"))
 
             if not title or price is None or price <= 0:
                 continue
@@ -182,6 +182,7 @@ for category in CATEGORIES:
 
             try:
                 if compare_prices(title, price):
+
                     total_deals += 1
 
                     link = product.get("canonicalUrl", "")
@@ -192,7 +193,7 @@ for category in CATEGORIES:
                     print("PRODUCT LINK:", link)
 
             except requests.RequestException as error:
-                print("Comparison request failed:", error)
+                print("Comparison failed:", error)
 
     except requests.RequestException as error:
         print("Walmart search failed:", error)
