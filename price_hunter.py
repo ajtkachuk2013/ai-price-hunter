@@ -151,12 +151,7 @@ for category in CATEGORIES:
                 break
 
             title = product.get("title", "")
-
-            price_info = product.get("priceInfo", {})
-            if not isinstance(price_info, dict):
-                price_info = {}
-
-            price = get_price(price_info.get("itemPrice"))
+price = get_price(product.get("current_price"))
 
             if not title or price is None or price <= 0:
                 continue
