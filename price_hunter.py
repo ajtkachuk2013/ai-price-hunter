@@ -92,6 +92,7 @@ for category in CATEGORIES:
             print("\nChecking:", title)
             print("Walmart price:", price)
             print("AVAILABLE PRICE FIELDS:", list(product.keys()))
+            print("BEFORE PRICE VALUE:", product.get("before_price"))
             reason = None
 
             if price <= 0.01:
