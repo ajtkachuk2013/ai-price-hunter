@@ -3,7 +3,8 @@ name: AI Price Hunter
 
 on:
   workflow_dispatch:
-
+  schedule:
+    - cron: "*/15 * * * *"
 jobs:
   hunt:
     runs-on: ubuntu-latest
