@@ -1,4 +1,15 @@
+SEEN_FILE = "seen_deals.json"
 
+try:
+    with open(SEEN_FILE, "r") as file:
+        seen_deals = set(json.load(file))
+except (FileNotFoundError, json.JSONDecodeError):
+    seen_deals = set()
+
+def save_seen_deals():
+    with open(SEEN_FILE, "w") as file:
+        json.dump(sorted(seen_deals), file)
+import json
 import os
 import re
 import smtplib
@@ -128,14 +139,20 @@ for category in CATEGORIES:
                 if discount >= DEAL_THRESHOLD:
                     reason = "95% OR MORE BELOW ORIGINAL PRICE"
 
-            if reason:
-                print("\nDEAL FOUND:", reason)
-                try:
-                    send_alert(title, price, reason, link)
-                    total_deals += 1
-                except Exception as error:
-                    print("EMAIL FAILED:", error)
+                       if reason:
+                deal_id = str(product.get("id") or link or title).strip()
 
+                if deal_id in seen_deals:
+                    print("ALREADY ALERTED - SKIPPING:", title)
+                else:
+                    print("\nDEAL FOUND:", reason)
+                    try:
+                        send_alert(title, price, reason, link)
+                        seen_deals.add(deal_id)
+                        save_seen_deals()
+                        total_deals += 1
+                    except Exception as error:
+                        print("EMAIL FAILED:", error)
     except Exception as error:
         print("WALMART SEARCH FAILED:", error)
 
