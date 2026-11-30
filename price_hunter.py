@@ -9,7 +9,13 @@ DATAGURU_KEY = os.environ["DATAGURU_KEY"]
 ALERT_EMAIL = os.environ["ALERT_EMAIL"]
 GMAIL_APP_PASSWORD = os.environ["GMAIL_APP_PASSWORD"]
 
-CATEGORIES = ["electronics clearance"]
+CATEGORIES = [
+    "electronics clearance",
+    "toys clearance",
+    "home and kitchen clearance",
+    "appliances clearance",
+    "clothing clearance"
+]
 MAX_PRODUCTS_PER_CATEGORY = 50
 DEAL_THRESHOLD = 95
 
