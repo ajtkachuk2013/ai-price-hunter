@@ -11,7 +11,7 @@ DATAGURU_KEY = os.environ["DATAGURU_KEY"]
 ALERT_EMAIL = os.environ["ALERT_EMAIL"]
 GMAIL_APP_PASSWORD = os.environ["GMAIL_APP_PASSWORD"]
 
-# WALMART SEARCH SETTINGS
+# WALMART CATEGORIES
 CATEGORIES = [
     "electronics clearance",
     "toys clearance",
@@ -36,6 +36,10 @@ except (FileNotFoundError, json.JSONDecodeError):
 def save_seen_deals():
     with open(SEEN_FILE, "w") as file:
         json.dump(sorted(seen_deals), file)
+
+
+# Create the memory file even if no deals are found
+save_seen_deals()
 
 
 # API SETTINGS
@@ -157,7 +161,6 @@ for category in CATEGORIES:
                 "was_price",
                 "regular_price"
             ):
-
                 original = get_price(product.get(field))
 
                 if original is not None and original > 0:
@@ -165,13 +168,12 @@ for category in CATEGORIES:
 
             # DISCOUNT CALCULATION
             if original and price > 0:
-
                 discount = ((original - price) / original) * 100
 
                 print("Original price:", original)
                 print("Discount:", round(discount, 2), "%")
 
-                if discount >= DEAL_THRESHOLD:
+                if discount >= DEAL_THRESHOLD and reason is None:
                     reason = "95% OR MORE BELOW ORIGINAL PRICE"
 
             # CHECK FOR QUALIFYING DEAL
@@ -182,11 +184,9 @@ for category in CATEGORIES:
                 ).strip()
 
                 if deal_id in seen_deals:
-
                     print("ALREADY ALERTED - SKIPPING:", title)
 
                 else:
-
                     print("\nDEAL FOUND:", reason)
 
                     try:
