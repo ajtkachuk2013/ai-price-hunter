@@ -16,7 +16,7 @@ HEADERS = {
 CATEGORIES = ["electronics clearance"]
 
 DEAL_THRESHOLD = 95
-MAX_PRODUCTS_PER_CATEGORY = 1
+MAX_PRODUCTS_PER_CATEGORY = 50
 MIN_COMPETITORS = 3
 
 print("AI PRICE HUNTER STARTING")
@@ -177,7 +177,7 @@ for category in CATEGORIES:
             title = product.get("title", "")
             price = get_price(product.get("current_price"))
 
-            if not title or price is None or price <= 0:
+ if not title or price is None or price < 0:
                 continue
 
             checked += 1
