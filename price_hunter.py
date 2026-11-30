@@ -101,11 +101,15 @@ for category in CATEGORIES:
             # Check common original/list price fields when available.
             original = None
             for field in (
+                "before_price",
                 "original_price",
                 "list_price",
                 "was_price",
                 "regular_price"
             ):
+    
+   
+   
                 original = get_price(product.get(field))
                 if original is not None and original > 0:
                     break
