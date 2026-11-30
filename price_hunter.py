@@ -1,207 +1,132 @@
 
 import os
 import re
-import time
+import smtplib
 import requests
-import statistics
-from difflib import SequenceMatcher
+from email.message import EmailMessage
 
 DATAGURU_KEY = os.environ["DATAGURU_KEY"]
+ALERT_EMAIL = os.environ["ALERT_EMAIL"]
+GMAIL_APP_PASSWORD = os.environ["GMAIL_APP_PASSWORD"]
+
+CATEGORIES = ["electronics clearance"]
+MAX_PRODUCTS_PER_CATEGORY = 50
+DEAL_THRESHOLD = 95
 
 HEADERS = {
     "Authorization": f"Api-Key {DATAGURU_KEY}",
     "Content-Type": "application/json"
 }
 
-CATEGORIES = ["electronics clearance"]
-
-DEAL_THRESHOLD = 95
-MAX_PRODUCTS_PER_CATEGORY = 50
-MIN_COMPETITORS = 3
-
-print("AI PRICE HUNTER STARTING")
-
-
 def get_price(value):
     if value is None:
         return None
-
     if isinstance(value, dict):
         value = value.get("price")
-
     match = re.search(r"\d[\d,]*(?:\.\d{1,2})?", str(value))
-
     if not match:
         return None
-
     return float(match.group().replace(",", ""))
-
-
-def normalize(value):
-    return re.sub(r"[^a-z0-9]", "", str(value).lower())
-
 
 def walmart_search(query):
     response = requests.post(
         "https://api.dataguru.cc/api/v1/walmart/search",
         headers=HEADERS,
-        json={
-            "query": query,
-            "location": "US",
-            "page": 1
-        },
+        json={"query": query, "location": "US", "page": 1},
         timeout=60
     )
-
     response.raise_for_status()
     data = response.json()
 
     products = []
-
     for group in data.get("search_results", []):
         products.extend(group.get("item", []))
-
     return products
 
+def send_alert(title, price, reason, link):
+    message = EmailMessage()
+    message["Subject"] = f"Walmart Deal Alert: {reason}"
+    message["From"] = ALERT_EMAIL
+    message["To"] = ALERT_EMAIL
 
-def shopping_search(title):
-    for attempt in range(3):
-        try:
-            response = requests.post(
-                "https://api.dataguru.cc/api/v1/public/google/shopping",
-                headers=HEADERS,
-                json={
-                    "query": title,
-                    "country": "us",
-                    "language": "en",
-                    "num_results": 20
-                },
-                timeout=60
-            )
+    message.set_content(
+        f"""WALMART DEAL FOUND!
 
-            response.raise_for_status()
-            data = response.json()
+Product: {title}
+Price: ${price:.2f}
+Deal: {reason}
+Link: {link}
 
-            return data.get("data", [])
+AI Price Hunter found this deal.
+"""
+    )
 
-        except requests.RequestException as error:
-            print(
-                "Google Shopping attempt",
-                attempt + 1,
-                "failed:",
-                error
-            )
+    with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
+        server.login(ALERT_EMAIL, GMAIL_APP_PASSWORD)
+        server.send_message(message)
 
-            if attempt == 2:
-                raise
+    print("EMAIL ALERT SENT:", title)
 
-            time.sleep(5)
-
-
-def compare_prices(title, walmart_price):
-    results = shopping_search(title)
-    competitor_prices = []
-
-    for result in results:
-        feed = result.get("product_feed", {})
-
-        retailer = str(
-            feed.get("seller_store_name", "")
-        ).lower()
-
-        if "amazon" in retailer or "walmart" in retailer:
-            continue
-
-        other_title = feed.get("product_title", "")
-
-        similarity = SequenceMatcher(
-            None,
-            normalize(title),
-            normalize(other_title)
-        ).ratio()
-
-        if similarity < 0.85:
-            continue
-
-        price = get_price(feed.get("base_price"))
-
-        if price is not None and price > 0:
-            competitor_prices.append(price)
-
-    if len(competitor_prices) < MIN_COMPETITORS:
-        print("Not enough matching retailers. Skipping.")
-        return False
-
-    average = statistics.mean(competitor_prices)
-    discount = ((average - walmart_price) / average) * 100
-
-    print("COMPETITOR PRICES:", competitor_prices)
-    print("COMPETITOR AVERAGE: $", round(average, 2))
-    print("DISCOUNT:", round(discount, 2), "%")
-
-    if discount >= DEAL_THRESHOLD:
-        print("\nEXTREME DEAL FOUND!")
-        print("PRODUCT:", title)
-        print("WALMART PRICE: $", walmart_price)
-
-        if walmart_price <= 0.05:
-            print("PENNY DEAL ALERT!")
-
-        return True
-
-    print("Not a qualifying deal.")
-    return False
-
+print("AI PRICE HUNTER STARTING")
 
 total_deals = 0
 
 for category in CATEGORIES:
-    print("\nSEARCHING CATEGORY:", category)
+    print("\nSEARCHING WALMART:", category)
 
     try:
         products = walmart_search(category)
         print("Products returned:", len(products))
 
-        if products:
-            print(
-                "FIRST PRODUCT CURRENT PRICE:",
-                products[0].get("current_price")
-            )
-
-        checked = 0
-
-        for product in products:
-            if checked >= MAX_PRODUCTS_PER_CATEGORY:
-                break
-
+        for product in products[:MAX_PRODUCTS_PER_CATEGORY]:
             title = product.get("title", "")
             price = get_price(product.get("current_price"))
 
- if not title or price is None or price < 0:
+            if not title or price is None or price < 0:
                 continue
 
-            checked += 1
+            link = product.get("canonicalUrl", "")
+            if link.startswith("/"):
+                link = "https://www.walmart.com" + link
 
             print("\nChecking:", title)
             print("Walmart price:", price)
 
-            try:
-                if compare_prices(title, price):
+            reason = None
+
+            if price <= 0.01:
+                reason = "PENNY DEAL"
+
+            # Check common original/list price fields when available.
+            original = None
+            for field in (
+                "original_price",
+                "list_price",
+                "was_price",
+                "regular_price"
+            ):
+                original = get_price(product.get(field))
+                if original is not None and original > 0:
+                    break
+
+            if original and price > 0:
+                discount = ((original - price) / original) * 100
+                print("Original price:", original)
+                print("Discount:", round(discount, 2), "%")
+
+                if discount >= DEAL_THRESHOLD:
+                    reason = "95% OR MORE BELOW ORIGINAL PRICE"
+
+            if reason:
+                print("\nDEAL FOUND:", reason)
+                try:
+                    send_alert(title, price, reason, link)
                     total_deals += 1
+                except Exception as error:
+                    print("EMAIL FAILED:", error)
 
-                    link = product.get("canonicalUrl", "")
-
-                    if link.startswith("/"):
-                        link = "https://www.walmart.com" + link
-
-                    print("PRODUCT LINK:", link)
-
-            except requests.RequestException as error:
-                print("Comparison failed:", error)
-
-    except requests.RequestException as error:
-        print("Walmart search failed:", error)
-
+    except Exception as error:
+        print("WALMART SEARCH FAILED:", error)
 
 print("\nAI PRICE HUNTER FINISHED")
 print("QUALIFYING DEALS:", total_deals)
