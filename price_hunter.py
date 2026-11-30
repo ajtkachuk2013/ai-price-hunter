@@ -131,7 +131,7 @@ for category in CATEGORIES:
                 if original is not None and original > 0:
                     break
 
-            if original and price > 0:
+                       if original and price > 0:
                 discount = ((original - price) / original) * 100
                 print("Original price:", original)
                 print("Discount:", round(discount, 2), "%")
@@ -139,7 +139,28 @@ for category in CATEGORIES:
                 if discount >= DEAL_THRESHOLD:
                     reason = "95% OR MORE BELOW ORIGINAL PRICE"
 
-                       if reason:
+            if reason:
+                deal_id = str(product.get("id") or link or title).strip()
+
+                if deal_id in seen_deals:
+                    print("ALREADY ALERTED - SKIPPING:", title)
+                else:
+                    print("\nDEAL FOUND:", reason)
+                    try:
+                        send_alert(title, price, reason, link)
+                        seen_deals.add(deal_id)
+                        save_seen_deals()
+                        total_deals += 1
+                    except Exception as error:
+                        print("EMAIL FAILED:", error)            if original and price > 0:
+                discount = ((original - price) / original) * 100
+                print("Original price:", original)
+                print("Discount:", round(discount, 2), "%")
+
+                if discount >= DEAL_THRESHOLD:
+                    reason = "95% OR MORE BELOW ORIGINAL PRICE"
+
+            if reason:
                 deal_id = str(product.get("id") or link or title).strip()
 
                 if deal_id in seen_deals:
