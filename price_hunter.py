@@ -68,7 +68,7 @@ def shopping_search(title):
     for attempt in range(3):
         try:
             response = requests.post(
-                "https://api.dataguru.cc/api/v1/google/shopping",
+                "https://api.dataguru.cc/api/v1/public/google/shopping",
                 headers=HEADERS,
                 json={
                     "query": title,
@@ -80,7 +80,9 @@ def shopping_search(title):
             )
 
             response.raise_for_status()
-            return response.json().get("data", [])
+            data = response.json()
+
+            return data.get("data", [])
 
         except requests.RequestException as error:
             print(
@@ -103,7 +105,9 @@ def compare_prices(title, walmart_price):
     for result in results:
         feed = result.get("product_feed", {})
 
-        retailer = str(feed.get("seller_store_name", "")).lower()
+        retailer = str(
+            feed.get("seller_store_name", "")
+        ).lower()
 
         if "amazon" in retailer or "walmart" in retailer:
             continue
@@ -197,6 +201,7 @@ for category in CATEGORIES:
 
     except requests.RequestException as error:
         print("Walmart search failed:", error)
+
 
 print("\nAI PRICE HUNTER FINISHED")
 print("QUALIFYING DEALS:", total_deals)
