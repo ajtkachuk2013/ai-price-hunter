@@ -206,3 +206,14 @@ for category in CATEGORIES:
 
 print("\nAI PRICE HUNTER FINISHED")
 print("QUALIFYING DEALS:", total_deals)
+print("\nTESTING EMAIL...")
+
+try:
+    send_alert(
+        "AI Price Hunter Test",
+        0.01,
+        "TEST EMAIL - NOT A REAL DEAL",
+        "https://www.walmart.com"
+    )
+except Exception as error:
+    print("TEST EMAIL FAILED:", error)
