@@ -116,7 +116,7 @@ for category in CATEGORIES:
                 reason = "PENNY DEAL"
 
             # Check common original/list price fields when available.
-            original = None
+                       original = None
             for field in (
                 "before_price",
                 "original_price",
@@ -124,14 +124,11 @@ for category in CATEGORIES:
                 "was_price",
                 "regular_price"
             ):
-    
-   
-   
                 original = get_price(product.get(field))
                 if original is not None and original > 0:
                     break
 
-                       if original and price > 0:
+            if original and price > 0:
                 discount = ((original - price) / original) * 100
                 print("Original price:", original)
                 print("Discount:", round(discount, 2), "%")
