@@ -1,3 +1,4 @@
+
 name: AI Price Hunter
 
 on:
@@ -25,5 +26,6 @@ jobs:
       - name: Run AI Price Hunter
         env:
           DATAGURU_KEY: ${{ secrets.DATAGURU_KEY }}
-          COMPSNIPER_KEY: ${{ secrets.COMPSNIPER_KEY }}
+          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
         run: python price_hunter.py
