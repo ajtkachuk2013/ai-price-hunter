@@ -13,7 +13,13 @@ jobs:
     steps:
       - name: Get bot code
         uses: actions/checkout@v4
-
+      - name: Restore deal memory
+        uses: actions/cache@v4
+        with:
+          path: seen_deals.json
+          key: walmart-seen-deals-${{ github.run_id }}
+          restore-keys: |
+            walmart-seen-deals-
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
