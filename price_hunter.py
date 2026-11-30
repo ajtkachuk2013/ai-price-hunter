@@ -127,6 +127,6 @@ for category in CATEGORIES:
 
     except Exception as error:
         print("WALMART SEARCH FAILED:", error)
-
+send_alert("AI Price Hunter Test", 0.01, "TEST EMAIL - NOT A REAL DEAL", "https://www.walmart.com")
 print("\nAI PRICE HUNTER FINISHED")
 print("QUALIFYING DEALS:", total_deals)
