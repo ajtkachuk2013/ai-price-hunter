@@ -6,6 +6,10 @@ name: AI Price Hunter
   schedule:
     - cron: '7,22,37,52 * * * *'
 jobs:
+  concurrency:
+    group: walmart-price-hunter
+    cancel-in-progress: false
+ 
   hunt:
     runs-on: ubuntu-latest
     timeout-minutes: 10
