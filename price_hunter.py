@@ -7,12 +7,14 @@ import requests
 from datetime import datetime, timezone
 from email.message import EmailMessage
 
+
 # ACCOUNT SETTINGS
 DATAGURU_KEY = os.environ["DATAGURU_KEY"]
 ALERT_EMAIL = os.environ["ALERT_EMAIL"]
 GMAIL_APP_PASSWORD = os.environ["GMAIL_APP_PASSWORD"]
 
-# WALMART CATEGORIES
+
+# SEARCH SETTINGS
 CATEGORIES = [
     "electronics clearance",
     "toys clearance",
@@ -28,6 +30,7 @@ CATEGORIES = [
 
 MAX_PRODUCTS_PER_CATEGORY = 100
 DEAL_THRESHOLD = 90
+
 
 # DAILY API REQUEST PROTECTION
 DAILY_REQUEST_LIMIT = 20
@@ -58,12 +61,14 @@ def save_daily_requests():
 
 save_daily_requests()
 
+
 # DEAL MEMORY
 SEEN_FILE = "seen_deals.json"
 
 try:
     with open(SEEN_FILE, "r") as file:
         seen_deals = set(json.load(file))
+
 except (FileNotFoundError, json.JSONDecodeError):
     seen_deals = set()
 
@@ -75,6 +80,7 @@ def save_seen_deals():
 
 save_seen_deals()
 
+
 # API SETTINGS
 HEADERS = {
     "Authorization": f"Api-Key {DATAGURU_KEY}",
@@ -82,6 +88,7 @@ HEADERS = {
 }
 
 
+# PRICE CONVERSION
 def get_price(value):
     if value is None:
         return None
@@ -89,7 +96,10 @@ def get_price(value):
     if isinstance(value, dict):
         value = value.get("price")
 
-    match = re.search(r"\d[\d,]*(?:\.\d{1,2})?", str(value))
+    match = re.search(
+        r"\d[\d,]*(?:\.\d{1,2})?",
+        str(value)
+    )
 
     if not match:
         return None
@@ -132,22 +142,48 @@ def walmart_search(query):
 
 
 # SEND EMAIL ALERT
-def send_alert(title, price, reason, link):
+def send_alert(
+    title,
+    price,
+    reason,
+    link,
+    original=None,
+    discount=None
+):
     message = EmailMessage()
 
     message["Subject"] = f"Walmart Deal Alert: {reason}"
     message["From"] = ALERT_EMAIL
     message["To"] = ALERT_EMAIL
 
+    original_text = (
+        f"${original:.2f}"
+        if original is not None
+        else "Not available"
+    )
+
+    discount_text = (
+        f"{discount:.2f}%"
+        if discount is not None
+        else "Not available"
+    )
+
+    link_text = link if link else "No product link available"
+
     message.set_content(
         f"""WALMART DEAL FOUND!
 
-Product: {title}
-Price: ${price:.2f}
-Deal: {reason}
-Link: {link}
+PRODUCT: {title}
 
-AI Price Hunter found this deal.
+CURRENT PRICE: ${price:.2f}
+ORIGINAL PRICE: {original_text}
+DISCOUNT: {discount_text}
+DEAL TYPE: {reason}
+
+SHOP HERE:
+{link_text}
+
+AI PRICE HUNTER found this deal!
 """
     )
 
@@ -160,10 +196,17 @@ AI Price Hunter found this deal.
 
 # START THE BOT
 print("AI PRICE HUNTER STARTING")
-print("DAILY REQUESTS USED:", daily_requests, "/", DAILY_REQUEST_LIMIT)
+print(
+    "DAILY REQUESTS USED:",
+    daily_requests,
+    "/",
+    DAILY_REQUEST_LIMIT
+)
 
 total_deals = 0
 
+
+# SEARCH EACH CATEGORY
 for category in CATEGORIES:
 
     if daily_requests >= DAILY_REQUEST_LIMIT:
@@ -194,12 +237,40 @@ for category in CATEGORIES:
             print("Walmart price:", price)
 
             reason = None
+            original = None
+            discount = None
 
             # PENNY DEAL DETECTION
             if 0 < price <= 0.01:
                 reason = "PENNY DEAL"
 
+            # ORIGINAL PRICE CHECK
+            for field in (
+                "before_price",
+                "original_price",
+                "list_price",
+                "was_price",
+                "regular_price"
+            ):
+                candidate = get_price(product.get(field))
 
+                if candidate is not None and candidate > price:
+                    original = candidate
+                    break
+
+            # DISCOUNT CALCULATION
+            if original is not None and price > 0:
+                discount = (
+                    (original - price) / original
+                ) * 100
+
+                print("Original price:", original)
+                print("Discount:", round(discount, 2), "%")
+
+                if discount >= DEAL_THRESHOLD and reason is None:
+                    reason = "90% OR MORE BELOW ORIGINAL PRICE"
+
+            # CHECK FOR QUALIFYING DEAL
             if reason:
 
                 deal_id = str(
@@ -213,7 +284,14 @@ for category in CATEGORIES:
                     print("\nDEAL FOUND:", reason)
 
                     try:
-                        send_alert(title, price, reason, link)
+                        send_alert(
+                            title,
+                            price,
+                            reason,
+                            link,
+                            original,
+                            discount
+                        )
 
                         seen_deals.add(deal_id)
                         save_seen_deals()
@@ -227,6 +305,12 @@ for category in CATEGORIES:
         print("WALMART SEARCH FAILED:", error)
 
 
+# FINISH
 print("\nAI PRICE HUNTER FINISHED")
-print("DAILY REQUESTS USED:", daily_requests, "/", DAILY_REQUEST_LIMIT)
+print(
+    "DAILY REQUESTS USED:",
+    daily_requests,
+    "/",
+    DAILY_REQUEST_LIMIT
+)
 print("QUALIFYING DEALS:", total_deals)
