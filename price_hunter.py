@@ -4,17 +4,21 @@ import re
 import json
 import smtplib
 import requests
-from datetime import datetime, timezone
+from pathlib import Path
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from email.message import EmailMessage
 
+ET = ZoneInfo("America/New_York")
 
-# ACCOUNT SETTINGS
-DATAGURU_KEY = os.environ["DATAGURU_KEY"]
-ALERT_EMAIL = os.environ["ALERT_EMAIL"]
-GMAIL_APP_PASSWORD = os.environ["GMAIL_APP_PASSWORD"]
+REQUESTS_FILE = Path("daily_requests.json")
+SEEN_FILE = Path("seen_deals.json")
+HISTORY_FILE = Path("deal_history.json")
 
+DAILY_LIMIT = 20
+DEAL_THRESHOLD = 90
+MAX_PRODUCTS_PER_CATEGORY = 100
 
-# SEARCH SETTINGS
 CATEGORIES = [
     "electronics clearance",
     "toys clearance",
@@ -28,97 +32,58 @@ CATEGORIES = [
     "office supplies clearance"
 ]
 
-MAX_PRODUCTS_PER_CATEGORY = 100
-DEAL_THRESHOLD = 90
+API_KEY = os.environ["DATAGURU_KEY"]
+EMAIL = os.environ["ALERT_EMAIL"]
+APP_PASSWORD = os.environ["GMAIL_APP_PASSWORD"]
 
-
-# DAILY API REQUEST PROTECTION
-DAILY_REQUEST_LIMIT = 20
-REQUESTS_FILE = "daily_requests.json"
-
-today = datetime.now(timezone.utc).date().isoformat()
-
-try:
-    with open(REQUESTS_FILE, "r") as file:
-        request_data = json.load(file)
-
-    if request_data.get("date") == today:
-        daily_requests = int(request_data.get("count", 0))
-    else:
-        daily_requests = 0
-
-except (FileNotFoundError, json.JSONDecodeError, TypeError, ValueError):
-    daily_requests = 0
-
-
-def save_daily_requests():
-    with open(REQUESTS_FILE, "w") as file:
-        json.dump({
-            "date": today,
-            "count": daily_requests
-        }, file)
-
-
-save_daily_requests()
-
-
-# DEAL MEMORY
-SEEN_FILE = "seen_deals.json"
-
-try:
-    with open(SEEN_FILE, "r") as file:
-        seen_deals = set(json.load(file))
-
-except (FileNotFoundError, json.JSONDecodeError):
-    seen_deals = set()
-
-
-def save_seen_deals():
-    with open(SEEN_FILE, "w") as file:
-        json.dump(sorted(seen_deals), file)
-
-
-save_seen_deals()
-
-
-# API SETTINGS
 HEADERS = {
-    "Authorization": f"Api-Key {DATAGURU_KEY}",
+    "Authorization": f"Api-Key {API_KEY}",
     "Content-Type": "application/json"
 }
 
 
-# PRICE CONVERSION
-def get_price(value):
-    if value is None:
-        return None
+def load_json(path, fallback):
+    try:
+        return json.loads(path.read_text())
+    except (FileNotFoundError, json.JSONDecodeError, OSError):
+        return fallback
 
+
+def save_json(path, value):
+    path.write_text(json.dumps(value, indent=2))
+
+
+def send_email(subject, body):
+    message = EmailMessage()
+    message["Subject"] = subject
+    message["From"] = EMAIL
+    message["To"] = EMAIL
+    message.set_content(body)
+
+    with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
+        server.login(EMAIL, APP_PASSWORD)
+        server.send_message(message)
+
+
+def get_price(value):
     if isinstance(value, dict):
         value = value.get("price")
+
+    if value is None:
+        return None
 
     match = re.search(
         r"\d[\d,]*(?:\.\d{1,2})?",
         str(value)
     )
 
-    if not match:
-        return None
+    if match:
+        return float(match.group().replace(",", ""))
 
-    return float(match.group().replace(",", ""))
+    return None
 
 
-# SEARCH WALMART
 def walmart_search(query):
-    global daily_requests
-
-    if daily_requests >= DAILY_REQUEST_LIMIT:
-        print("DAILY API LIMIT REACHED - STOPPING SEARCH")
-        return []
-
-    # Count the request before sending it.
-    daily_requests += 1
-    save_daily_requests()
-
     response = requests.post(
         "https://api.dataguru.cc/api/v1/walmart/search",
         headers=HEADERS,
@@ -141,176 +106,186 @@ def walmart_search(query):
     return products
 
 
-# SEND EMAIL ALERT
-def send_alert(
-    title,
-    price,
-    reason,
-    link,
-    original=None,
-    discount=None
-):
-    message = EmailMessage()
+def main():
+    now = datetime.now(ET)
+    today = now.date().isoformat()
 
-    message["Subject"] = f"Walmart Deal Alert: {reason}"
-    message["From"] = ALERT_EMAIL
-    message["To"] = ALERT_EMAIL
+    counter = load_json(REQUESTS_FILE, {})
 
-    original_text = (
-        f"${original:.2f}"
-        if original is not None
-        else "Not available"
-    )
+    if counter.get("date") == today:
+        daily_requests = int(counter.get("count", 0))
+    else:
+        daily_requests = 0
 
-    discount_text = (
-        f"{discount:.2f}%"
-        if discount is not None
-        else "Not available"
-    )
+    seen_deals = set(load_json(SEEN_FILE, []))
+    history = load_json(HISTORY_FILE, [])
 
-    link_text = link if link else "No product link available"
+    errors = []
+    new_deals = []
 
-    message.set_content(
-        f"""WALMART DEAL FOUND!
+    print("AI PRICE HUNTER STARTING")
+    print("DAILY REQUESTS:", daily_requests, "/", DAILY_LIMIT)
 
-PRODUCT: {title}
+    for category in CATEGORIES:
 
-CURRENT PRICE: ${price:.2f}
-ORIGINAL PRICE: {original_text}
-DISCOUNT: {discount_text}
-DEAL TYPE: {reason}
+        if daily_requests >= DAILY_LIMIT:
+            print("DAILY API LIMIT REACHED")
+            break
 
-SHOP HERE:
-{link_text}
+        try:
+            daily_requests += 1
 
-AI PRICE HUNTER found this deal!
-"""
-    )
+            save_json(REQUESTS_FILE, {
+                "date": today,
+                "count": daily_requests
+            })
 
-    with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
-        server.login(ALERT_EMAIL, GMAIL_APP_PASSWORD)
-        server.send_message(message)
+            products = walmart_search(category)
 
-    print("EMAIL ALERT SENT:", title)
+            print("SEARCHING:", category)
+            print("PRODUCTS RETURNED:", len(products))
 
+            for product in products[:MAX_PRODUCTS_PER_CATEGORY]:
 
-# START THE BOT
-print("AI PRICE HUNTER STARTING")
-print(
-    "DAILY REQUESTS USED:",
-    daily_requests,
-    "/",
-    DAILY_REQUEST_LIMIT
-)
+                title = str(product.get("title") or "").strip()
+                current = get_price(product.get("current_price"))
 
-total_deals = 0
+                if not title or current is None or current <= 0:
+                    continue
 
+                link = (
+                    product.get("canonicalUrl")
+                    or product.get("product_url")
+                    or ""
+                )
 
-# SEARCH EACH CATEGORY
-for category in CATEGORIES:
+                if link.startswith("/"):
+                    link = "https://www.walmart.com" + link
 
-    if daily_requests >= DAILY_REQUEST_LIMIT:
-        print("DAILY API LIMIT REACHED - STOPPING ALL SEARCHES")
-        break
+                if link and not link.startswith("https://www.walmart.com/"):
+                    link = ""
 
-    print("\nSEARCHING WALMART:", category)
+                reason = None
+                original = None
+                discount = None
 
-    try:
-        products = walmart_search(category)
+                if current <= 0.01:
+                    reason = "PENNY DEAL"
 
-        print("Products returned:", len(products))
+                for field in [
+                    "before_price",
+                    "original_price",
+                    "list_price",
+                    "was_price",
+                    "regular_price"
+                ]:
+                    candidate = get_price(product.get(field))
 
-        for product in products[:MAX_PRODUCTS_PER_CATEGORY]:
+                    if candidate is not None and candidate > current:
+                        original = candidate
+                        break
 
-            title = product.get("title", "")
-            price = get_price(product.get("current_price"))
+                if original:
+                    discount = (
+                        (original - current) / original
+                    ) * 100
 
-            if not title or price is None or price < 0:
-                continue
+                    if discount >= DEAL_THRESHOLD and reason is None:
+                        reason = "90% OR MORE OFF"
 
-            link = product.get("canonicalUrl", "")
-
-            if link.startswith("/"):
-                link = "https://www.walmart.com" + link
-
-            print("\nChecking:", title)
-            print("Walmart price:", price)
-
-            reason = None
-            original = None
-            discount = None
-
-            # PENNY DEAL DETECTION
-            if 0 < price <= 0.01:
-                reason = "PENNY DEAL"
-
-            # ORIGINAL PRICE CHECK
-            for field in (
-                "before_price",
-                "original_price",
-                "list_price",
-                "was_price",
-                "regular_price"
-            ):
-                candidate = get_price(product.get(field))
-
-                if candidate is not None and candidate > price:
-                    original = candidate
-                    break
-
-            # DISCOUNT CALCULATION
-            if original is not None and price > 0:
-                discount = (
-                    (original - price) / original
-                ) * 100
-
-                print("Original price:", original)
-                print("Discount:", round(discount, 2), "%")
-
-                if discount >= DEAL_THRESHOLD and reason is None:
-                    reason = "90% OR MORE BELOW ORIGINAL PRICE"
-
-            # CHECK FOR QUALIFYING DEAL
-            if reason:
+                if not reason:
+                    continue
 
                 deal_id = str(
                     product.get("id") or link or title
                 ).strip()
 
-                if deal_id in seen_deals:
-                    print("ALREADY ALERTED - SKIPPING:", title)
+                if not deal_id or deal_id in seen_deals:
+                    continue
 
-                else:
-                    print("\nDEAL FOUND:", reason)
+                record = {
+                    "found_at_et": now.isoformat(timespec="seconds"),
+                    "category": category,
+                    "title": title,
+                    "price": current,
+                    "original_price": original,
+                    "discount_percent": (
+                        round(discount, 2)
+                        if discount is not None else None
+                    ),
+                    "reason": reason,
+                    "url": link
+                }
 
-                    try:
-                        send_alert(
-                            title,
-                            price,
-                            reason,
-                            link,
-                            original,
-                            discount
-                        )
+                body = f"""
+WALMART DEAL FOUND!
 
-                        seen_deals.add(deal_id)
-                        save_seen_deals()
+PRODUCT: {title}
 
-                        total_deals += 1
+CURRENT PRICE: ${current:.2f}
 
-                    except Exception as error:
-                        print("EMAIL FAILED:", error)
+ORIGINAL PRICE: {
+    f"${original:.2f}" if original is not None else "Not available"
+}
 
-    except Exception as error:
-        print("WALMART SEARCH FAILED:", error)
+DISCOUNT: {
+    f"{discount:.2f}%" if discount is not None else "Not available"
+}
+
+DEAL TYPE: {reason}
+
+CATEGORY: {category}
+
+SHOP HERE:
+{link or "No product link available"}
+
+AI PRICE HUNTER found this deal!
+
+Note: The original price is supplied by the search provider and is not independently verified against historical prices.
+"""
+
+                send_email(
+                    f"Walmart Deal Alert: {reason}",
+                    body
+                )
+
+                seen_deals.add(deal_id)
+                history.append(record)
+                new_deals.append(record)
+
+                save_json(SEEN_FILE, sorted(seen_deals))
+                save_json(HISTORY_FILE, history)
+
+                print("EMAIL ALERT SENT:", title)
+
+        except Exception as error:
+            message = f"{category}: {type(error).__name__}: {error}"
+            errors.append(message)
+            print("CATEGORY ERROR:", message)
+
+    save_json(REQUESTS_FILE, {
+        "date": today,
+        "count": daily_requests
+    })
+
+    save_json(SEEN_FILE, sorted(seen_deals))
+    save_json(HISTORY_FILE, history)
+
+    if errors:
+        try:
+            send_email(
+                "AI Price Hunter Health Report: Errors",
+                "Some searches had errors:\n\n"
+                + "\n".join(errors)
+                + f"\n\nAPI requests used: {daily_requests}/{DAILY_LIMIT}"
+            )
+        except Exception as error:
+            print("HEALTH EMAIL FAILED:", error)
+
+    print("AI PRICE HUNTER FINISHED")
+    print("REQUESTS USED:", daily_requests, "/", DAILY_LIMIT)
+    print("NEW DEALS:", len(new_deals))
 
 
-# FINISH
-print("\nAI PRICE HUNTER FINISHED")
-print(
-    "DAILY REQUESTS USED:",
-    daily_requests,
-    "/",
-    DAILY_REQUEST_LIMIT
-)
-print("QUALIFYING DEALS:", total_deals)
+if __name__ == "__main__":
+    main()
