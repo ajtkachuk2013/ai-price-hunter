@@ -199,32 +199,7 @@ for category in CATEGORIES:
             if 0 < price <= 0.01:
                 reason = "PENNY DEAL"
 
-            # ORIGINAL PRICE CHECK
-            original = None
-
-            for field in (
-                "before_price",
-                "original_price",
-                "list_price",
-                "was_price",
-                "regular_price"
-            ):
-                original = get_price(product.get(field))
-
-                if original is not None and original > 0:
-                    break
-
-            # DISCOUNT CALCULATION
-            if original and price > 0:
-                discount = ((original - price) / original) * 100
-
-                print("Original price:", original)
-                print("Discount:", round(discount, 2), "%")
-
-                if discount >= DEAL_THRESHOLD and reason is None:
-                    reason = "90% OR MORE BELOW ORIGINAL PRICE"
-
-            # CHECK FOR QUALIFYING DEAL
+          print("QUALIFYING DEALS:", total_deals)
             if reason:
 
                 deal_id = str(
