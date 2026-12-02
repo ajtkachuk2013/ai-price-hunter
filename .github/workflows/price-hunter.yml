@@ -3,9 +3,7 @@ name: AI Price Hunter
 
 "on":
   workflow_dispatch:
-  schedule:
-    - cron: '7,22,37,52 * * * *'
-
+ 
 concurrency:
   group: walmart-price-hunter
   cancel-in-progress: false
