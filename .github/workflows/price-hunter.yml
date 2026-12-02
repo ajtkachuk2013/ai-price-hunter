@@ -17,7 +17,9 @@ jobs:
       - name: Restore deal memory
         uses: actions/cache@v4
         with:
-          path: seen_deals.json
+          path: |
+            seen_deals.json
+            daily_requests.json
           key: walmart-seen-deals-${{ github.run_id }}
           restore-keys: |
             walmart-seen-deals-
