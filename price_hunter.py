@@ -199,7 +199,7 @@ for category in CATEGORIES:
             if 0 < price <= 0.01:
                 reason = "PENNY DEAL"
 
-          print("QUALIFYING DEALS:", total_deals)
+
             if reason:
 
                 deal_id = str(
