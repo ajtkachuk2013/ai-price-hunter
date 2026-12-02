@@ -17,9 +17,13 @@ CATEGORIES = [
     "toys clearance",
     "home and kitchen clearance",
     "appliances clearance",
-    "clothing clearance"
+    "clothing clearance",
+    "sports and outdoors clearance",
+    "automotive clearance",
+    "baby clearance",
+    "patio and garden clearance",
+    "office supplies clearance"
 ]
-
 MAX_PRODUCTS_PER_CATEGORY = 100
 DEAL_THRESHOLD = 90
 
