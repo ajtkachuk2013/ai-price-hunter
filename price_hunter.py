@@ -4,6 +4,7 @@ import re
 import json
 import smtplib
 import requests
+from datetime import datetime, timezone
 from email.message import EmailMessage
 
 # ACCOUNT SETTINGS
@@ -24,8 +25,38 @@ CATEGORIES = [
     "patio and garden clearance",
     "office supplies clearance"
 ]
+
 MAX_PRODUCTS_PER_CATEGORY = 100
 DEAL_THRESHOLD = 90
+
+# DAILY API REQUEST PROTECTION
+DAILY_REQUEST_LIMIT = 20
+REQUESTS_FILE = "daily_requests.json"
+
+today = datetime.now(timezone.utc).date().isoformat()
+
+try:
+    with open(REQUESTS_FILE, "r") as file:
+        request_data = json.load(file)
+
+    if request_data.get("date") == today:
+        daily_requests = int(request_data.get("count", 0))
+    else:
+        daily_requests = 0
+
+except (FileNotFoundError, json.JSONDecodeError, TypeError, ValueError):
+    daily_requests = 0
+
+
+def save_daily_requests():
+    with open(REQUESTS_FILE, "w") as file:
+        json.dump({
+            "date": today,
+            "count": daily_requests
+        }, file)
+
+
+save_daily_requests()
 
 # DEAL MEMORY
 SEEN_FILE = "seen_deals.json"
@@ -42,9 +73,7 @@ def save_seen_deals():
         json.dump(sorted(seen_deals), file)
 
 
-# Create the memory file even if no deals are found
 save_seen_deals()
-
 
 # API SETTINGS
 HEADERS = {
@@ -70,6 +99,16 @@ def get_price(value):
 
 # SEARCH WALMART
 def walmart_search(query):
+    global daily_requests
+
+    if daily_requests >= DAILY_REQUEST_LIMIT:
+        print("DAILY API LIMIT REACHED - STOPPING SEARCH")
+        return []
+
+    # Count the request before sending it.
+    daily_requests += 1
+    save_daily_requests()
+
     response = requests.post(
         "https://api.dataguru.cc/api/v1/walmart/search",
         headers=HEADERS,
@@ -121,10 +160,15 @@ AI Price Hunter found this deal.
 
 # START THE BOT
 print("AI PRICE HUNTER STARTING")
+print("DAILY REQUESTS USED:", daily_requests, "/", DAILY_REQUEST_LIMIT)
 
 total_deals = 0
 
 for category in CATEGORIES:
+
+    if daily_requests >= DAILY_REQUEST_LIMIT:
+        print("DAILY API LIMIT REACHED - STOPPING ALL SEARCHES")
+        break
 
     print("\nSEARCHING WALMART:", category)
 
@@ -178,7 +222,7 @@ for category in CATEGORIES:
                 print("Discount:", round(discount, 2), "%")
 
                 if discount >= DEAL_THRESHOLD and reason is None:
-                    reason = "95% OR MORE BELOW ORIGINAL PRICE"
+                    reason = "90% OR MORE BELOW ORIGINAL PRICE"
 
             # CHECK FOR QUALIFYING DEAL
             if reason:
@@ -209,4 +253,5 @@ for category in CATEGORIES:
 
 
 print("\nAI PRICE HUNTER FINISHED")
+print("DAILY REQUESTS USED:", daily_requests, "/", DAILY_REQUEST_LIMIT)
 print("QUALIFYING DEALS:", total_deals)
