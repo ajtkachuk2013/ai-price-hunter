@@ -15,7 +15,7 @@ REQUESTS_FILE = Path("daily_requests.json")
 SEEN_FILE = Path("seen_deals.json")
 HISTORY_FILE = Path("deal_history.json")
 
-DAILY_LIMIT = 20
+DAILY_LIMIT = 50
 DEAL_THRESHOLD = 90
 MAX_PRODUCTS_PER_CATEGORY = 100
 
